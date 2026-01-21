@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>River Raid Clone</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: #1a1a2e;
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+        }
+
+        #gameContainer {
+            position: relative;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+        }
+
+        #gameCanvas {
+            display: block;
+            background: #0f3460;
+            image-rendering: crisp-edges;
+            image-rendering: pixelated;
+        }
+
+        #ui {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-size: 18px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+            z-index: 10;
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 10px;
+            text-align: center;
+            color: white;
+            display: none;
+            z-index: 20;
+        }
+
+        #gameOver h1 {
+            font-size: 48px;
+            color: #ff4757;
+            margin-bottom: 20px;
+        }
+
+        #gameOver p {
+            font-size: 24px;
+            margin: 10px 0;
+        }
+
+        #gameOver button {
+            margin-top: 20px;
+            padding: 15px 40px;
+            font-size: 20px;
+            background: #00d2d3;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        #gameOver button:hover {
+            background: #00a8a8;
+            transform: scale(1.05);
+        }
+
+        #fuelBar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid white;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+
+        #fuelBarFill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4757 0%, #ffa502 50%, #2ed573 100%);
+            transition: width 0.1s linear;
+        }
+
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 10px;
+            text-align: center;
+            color: white;
+            z-index: 30;
+        }
+
+        #instructions h2 {
+            font-size: 36px;
+            color: #00d2d3;
+            margin-bottom: 30px;
+        }
+
+        #instructions p {
+            font-size: 18px;
+            margin: 15px 0;
+            text-align: left;
+        }
+
+        #instructions button {
+            margin-top: 30px;
+            padding: 15px 40px;
+            font-size: 20px;
+            background: #00d2d3;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+
+        #instructions button:hover {
+            background: #00a8a8;
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas" width="400" height="600"></canvas>
+        
+        <div id="ui">
+            <div>Score: <span id="score">0</span></div>
+            <div>Distância: <span id="distance">0</span>m</div>
+        </div>
+
+        <div id="fuelBar">
+            <div id="fuelBarFill" style="width: 100%"></div>
+        </div>
+
+        <div id="instructions">
+            <h2>🚁 RIVER RAID 🚁</h2>
+            <p>⬅️ ➡️ - Mover</p>
+            <p>ESPAÇO - Atirar</p>
+            <p>🛢️ Colete combustível!</p>
+            <p>💥 Destrua inimigos!</p>
+            <p>🌊 Não saia do rio!</p>
+            <button id="startBtn">INICIAR JOGO</button>
+        </div>
+
+        <div id="gameOver">
+            <h1>GAME OVER</h1>
+            <p>Score Final: <span id="finalScore">0</span></p>
+            <p>Distância: <span id="finalDistance">0</span>m</p>
+            <button id="restartBtn">JOGAR NOVAMENTE</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
