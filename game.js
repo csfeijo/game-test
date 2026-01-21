@@ -11,7 +11,9 @@ const gameState = {
     distance: 0,
     fuel: 100,
     gameSpeed: 2,
-    level: 1
+    level: 1,
+    bossActive: false,
+    lastBossScore: 0
 };
 
 // Player
@@ -47,6 +49,8 @@ let explosions = [];
 let particles = [];
 let enemiesKilled = 0;
 let nextSkullAt = 5;
+let boss = null;
+let bossMissiles = [];
 
 // River generation
 let riverWidth = 200;
@@ -143,6 +147,28 @@ function spawnSkullPowerup(y) {
     });
 }
 
+function spawnBoss() {
+    const nearestBank = riverBanks.find(bank => bank.y <= 100) || riverBanks[0];
+    const centerX = (nearestBank.leftX + nearestBank.rightX) / 2;
+    
+    boss = {
+        x: centerX - 40,
+        y: 30,
+        width: 80,
+        height: 60,
+        health: 20,
+        maxHealth: 20,
+        direction: 1,
+        speed: 1.5,
+        shootTimer: 0,
+        shootInterval: 120,
+        leftBound: nearestBank.leftX + 10,
+        rightBound: nearestBank.rightX - 90
+    };
+    
+    gameState.bossActive = true;
+}
+
 function shoot() {
     const now = Date.now();
     if (now - lastShotTime > shotCooldown) {
@@ -195,8 +221,16 @@ function checkCollision(rect1, rect2) {
 function update(deltaTime) {
     if (!gameState.running) return;
     
-    // Update distance
-    gameState.distance += gameState.gameSpeed * 0.1;
+    // Check if boss should spawn every 4000 points
+    if (gameState.score >= gameState.lastBossScore + 4000 && !gameState.bossActive && !boss) {
+        spawnBoss();
+        gameState.lastBossScore = Math.floor(gameState.score / 4000) * 4000;
+    }
+    
+    // Update distance only when boss is not active
+    if (!gameState.bossActive) {
+        gameState.distance += gameState.gameSpeed * 0.1;
+    }
     
     // Check for score milestones (1000 points)
     const currentMilestone = Math.floor(gameState.score / 1000);
@@ -290,7 +324,10 @@ function update(deltaTime) {
     
     // Update enemies
     enemies.forEach(enemy => {
-        enemy.y += gameState.gameSpeed;
+        // Only move enemies when boss is not active
+        if (!gameState.bossActive) {
+            enemy.y += gameState.gameSpeed;
+        }
         
         // Enemy movement pattern
         enemy.moveCounter += 0.05;
@@ -319,22 +356,73 @@ function update(deltaTime) {
     
     // Update fuel pickups
     fuelPickups.forEach(fuel => {
-        fuel.y += gameState.gameSpeed;
+        if (!gameState.bossActive) {
+            fuel.y += gameState.gameSpeed;
+        }
     });
     fuelPickups = fuelPickups.filter(fuel => fuel.y < canvas.height + 50 && !fuel.collected);
     
     // Update skull powerups
     skullPowerups.forEach(skull => {
-        skull.y += gameState.gameSpeed;
+        if (!gameState.bossActive) {
+            skull.y += gameState.gameSpeed;
+        }
         skull.pulseTimer += 0.1;
     });
     skullPowerups = skullPowerups.filter(skull => skull.y < canvas.height + 50 && !skull.collected);
     
-    // Update river banks
-    riverOffset += gameState.gameSpeed;
-    riverBanks.forEach(bank => {
-        bank.y += gameState.gameSpeed;
+    // Update boss
+    if (boss) {
+        // Move horizontally
+        boss.x += boss.direction * boss.speed;
+        
+        // Bounce off river bounds
+        if (boss.x <= boss.leftBound) {
+            boss.x = boss.leftBound;
+            boss.direction = 1;
+        }
+        if (boss.x >= boss.rightBound) {
+            boss.x = boss.rightBound;
+            boss.direction = -1;
+        }
+        
+        // Shoot missiles
+        boss.shootTimer++;
+        if (boss.shootTimer >= boss.shootInterval) {
+            boss.shootTimer = 0;
+            // Shoot from left and right cannons
+            bossMissiles.push({
+                x: boss.x + 15,
+                y: boss.y + boss.height,
+                width: 6,
+                height: 12,
+                speed: 3,
+                angle: 0
+            });
+            bossMissiles.push({
+                x: boss.x + boss.width - 21,
+                y: boss.y + boss.height,
+                width: 6,
+                height: 12,
+                speed: 3,
+                angle: 0
+            });
+        }
+    }
+    
+    // Update boss missiles
+    bossMissiles.forEach(missile => {
+        missile.y += missile.speed;
     });
+    bossMissiles = bossMissiles.filter(missile => missile.y < canvas.height);
+    
+    // Update river banks
+    if (!gameState.bossActive) {
+        riverOffset += gameState.gameSpeed;
+        riverBanks.forEach(bank => {
+            bank.y += gameState.gameSpeed;
+        });
+    }
     
     // Remove old banks and generate new ones
     riverBanks = riverBanks.filter(bank => bank.y < canvas.height + 100);
@@ -356,6 +444,41 @@ function update(deltaTime) {
     // Bullet-Enemy collision
     bullets.forEach((bullet, bulletIndex) => {
         let bulletHit = false;
+        
+        // Check collision with boss
+        if (boss && checkCollision(bullet, boss)) {
+            boss.health -= bullet.power;
+            createExplosion(bullet.x, bullet.y);
+            bulletHit = true;
+            
+            if (boss.health <= 0) {
+                // Boss defeated
+                createExplosion(boss.x + boss.width / 2, boss.y + boss.height / 2, 'large');
+                
+                // Massive particle explosion
+                for (let i = 0; i < 80; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = 2 + Math.random() * 6;
+                    particles.push({
+                        x: boss.x + boss.width / 2,
+                        y: boss.y + boss.height / 2,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        radius: 3 + Math.random() * 5,
+                        color: ['#ff4757', '#ffa502', '#00d2d3'][Math.floor(Math.random() * 3)],
+                        life: 1
+                    });
+                }
+                
+                gameState.score += 1000;
+                document.getElementById('score').textContent = gameState.score;
+                screenFlash = 2;
+                boss = null;
+                bossMissiles = [];
+                gameState.bossActive = false;
+            }
+        }
+        
         enemies.forEach((enemy, enemyIndex) => {
             if (checkCollision(bullet, enemy)) {
                 enemy.health -= bullet.power;
@@ -388,6 +511,14 @@ function update(deltaTime) {
     // Player-Enemy collision
     enemies.forEach(enemy => {
         if (checkCollision(player, enemy)) {
+            createExplosion(player.x + player.width / 2, player.y + player.height / 2, 'large');
+            endGame();
+        }
+    });
+    
+    // Player-Boss Missile collision
+    bossMissiles.forEach(missile => {
+        if (checkCollision(player, missile)) {
             createExplosion(player.x + player.width / 2, player.y + player.height / 2, 'large');
             endGame();
         }
@@ -624,6 +755,86 @@ function draw() {
         ctx.strokeStyle = '#2d3436';
         ctx.lineWidth = 1;
         ctx.stroke();
+    });
+    
+    // Draw boss
+    if (boss) {
+        ctx.save();
+        
+        // Boss body - large intimidating ship
+        ctx.fillStyle = '#8b0000';
+        ctx.fillRect(boss.x, boss.y, boss.width, boss.height);
+        
+        // Main core
+        ctx.fillStyle = '#ff4757';
+        ctx.fillRect(boss.x + 10, boss.y + 10, boss.width - 20, boss.height - 20);
+        
+        // Cannons
+        ctx.fillStyle = '#2d3436';
+        ctx.fillRect(boss.x + 10, boss.y + boss.height - 15, 12, 20);
+        ctx.fillRect(boss.x + boss.width - 22, boss.y + boss.height - 15, 12, 20);
+        
+        // Armor plates
+        ctx.fillStyle = '#5a0000';
+        for (let i = 0; i < 3; i++) {
+            ctx.fillRect(boss.x + 5 + i * 25, boss.y + 5, 20, 8);
+        }
+        
+        // Energy core
+        const coreGradient = ctx.createRadialGradient(
+            boss.x + boss.width / 2, boss.y + boss.height / 2, 0,
+            boss.x + boss.width / 2, boss.y + boss.height / 2, 15
+        );
+        coreGradient.addColorStop(0, '#ffffff');
+        coreGradient.addColorStop(0.5, '#ff6348');
+        coreGradient.addColorStop(1, '#ff4757');
+        ctx.fillStyle = coreGradient;
+        ctx.beginPath();
+        ctx.arc(boss.x + boss.width / 2, boss.y + boss.height / 2, 12, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Boss glow
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = '#ff4757';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        
+        // Health bar
+        const barWidth = 60;
+        const barHeight = 6;
+        const barX = boss.x + boss.width / 2 - barWidth / 2;
+        const barY = boss.y - 15;
+        
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(barX, barY, barWidth, barHeight);
+        
+        ctx.fillStyle = boss.health > 12 ? '#2ed573' : (boss.health > 6 ? '#ffa502' : '#ff4757');
+        ctx.fillRect(barX, barY, (boss.health / boss.maxHealth) * barWidth, barHeight);
+        
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(barX, barY, barWidth, barHeight);
+        
+        ctx.restore();
+    }
+    
+    // Draw boss missiles
+    bossMissiles.forEach(missile => {
+        ctx.fillStyle = '#ff4757';
+        ctx.fillRect(missile.x, missile.y, missile.width, missile.height);
+        
+        // Missile tip
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(missile.x + missile.width / 2, missile.y + missile.height);
+        ctx.lineTo(missile.x, missile.y + missile.height - 4);
+        ctx.lineTo(missile.x + missile.width, missile.y + missile.height - 4);
+        ctx.closePath();
+        ctx.fill();
+        
+        // Trail
+        ctx.fillStyle = '#ffa502';
+        ctx.fillRect(missile.x + missile.width / 2 - 1, missile.y, 2, 4);
     });
     
     // Draw transformation particles
@@ -901,6 +1112,8 @@ function resetGame() {
     gameState.fuel = 100;
     gameState.gameSpeed = 2;
     gameState.level = 1;
+    gameState.bossActive = false;
+    gameState.lastBossScore = 0;
     
     player.x = canvas.width / 2;
     player.y = canvas.height - 100;
@@ -923,6 +1136,8 @@ function resetGame() {
     particles = [];
     enemiesKilled = 0;
     nextSkullAt = 5;
+    boss = null;
+    bossMissiles = [];
     
     riverWidth = 200;
     riverX = canvas.width / 2 - riverWidth / 2;
